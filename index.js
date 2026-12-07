@@ -57,7 +57,7 @@ client.on(Events.InteractionCreate,async i=>{
  const roles=await i.guild.roles.fetch();
  if(d.roles.some(r=>!roles.has(r)))throw Error('Configured support role unavailable');
  const allow=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory,P.AttachFiles,P.EmbedLinks];
- const ch=await i.guild.channels.create({name:key+'-'+i.user.id,type:ChannelType.GuildText,parent:d.category,topic:'mcrp-ticket:'+i.user.id+':'+key,permissionOverwrites:[{id:i.guild.id,deny:[P.ViewChannel]},{id:i.user.id,allow},{id:client.user.id,allow:[...allow,P.ManageChannels,P.ManageMessages]},...d.roles.map(id=>({id,allow}))]});
+ const ch=await i.guild.channels.create({name:(i.user.username.toLowerCase().replace(/[^a-z0-9_-]/g,'-').slice(0,65)||'user')+'-ticket-'+i.id,type:ChannelType.GuildText,parent:d.category,topic:'mcrp-ticket:'+i.user.id+':'+key,permissionOverwrites:[{id:i.guild.id,deny:[P.ViewChannel]},{id:i.user.id,allow},{id:client.user.id,allow:[...allow,P.ManageChannels,P.ManageMessages]},...d.roles.map(id=>({id,allow}))]});
  try{await ch.send(payload([...banner('TICKET_BANNER_URL'),txt('# '+d.label+' Support'),txt('<@'+i.user.id+'> • '+d.roles.map(r=>'<@&'+r+'>').join(' ')),sep(),txt('Thank you for contacting Miami City Roleplay. Please describe your issue in detail. A member of our team will assist you.'),row(button('mcrp:close','Close Ticket',4))],{parse:[],users:[i.user.id],roles:d.roles}));}catch(e){await ch.delete('Ticket setup failed').catch(console.error);throw e;}
  await i.editReply('Your private ticket is ready: <#'+ch.id+'>');
  }finally{pending.delete(lock);}
