@@ -41,7 +41,61 @@ const ticketInfo=ch=>ch?.topic?.match(/^mcrp-ticket:(\d+):(management|general|ia
 const baseTopic=m=>'mcrp-ticket:'+m[1]+':'+m[2];
 const isStaff=(member,key)=>member.permissions.has(P.Administrator)||departments[key].roles.some(r=>member.roles.cache.has(r));
 const closeLocks=new Set();
+
+const personnel={
+ promote:{channel:'1579318493675913328',roles:['1579214659595010230','1579215402146463804']},
+ infract:{channel:'1579318880927752213',roles:['1579214952898764861','1579214948419248238','1579214659595010230','1579215402146463804']}
+};
+const personnelCommands=[
+ {name:'promote',description:'Record and announce a staff promotion',options:[{type:6,name:'user',description:'Staff member being promoted',required:true},{type:8,name:'rank',description:'New rank',required:true},{type:3,name:'reason',description:'Reason for promotion',max_length:1000}]},
+ {name:'infract',description:'Issue and record a staff infraction',options:[{type:6,name:'user',description:'Staff member receiving the infraction',required:true},{type:3,name:'type',description:'Infraction type',required:true,choices:[{name:'Verbal Warning',value:'Verbal Warning'},{name:'Written Warning',value:'Written Warning'},{name:'Strike',value:'Strike'},{name:'Suspension',value:'Suspension'},{name:'Demotion',value:'Demotion'},{name:'Termination',value:'Termination'}]},{type:3,name:'reason',description:'Reason for the infraction',required:true,max_length:1500},{type:3,name:'evidence',description:'Optional evidence or reference',max_length:500}]},
+ {name:'history',description:'Privately view your promotion history'},
+ {name:'histroy',description:'Privately view your promotion history'}
+];
+async function handlePersonnel(i){
+ await i.deferReply({flags:MessageFlags.Ephemeral});
+ const history=['history','histroy'].includes(i.commandName);
+ const cfg=personnel[history?'promote':i.commandName];
+ const ch=await client.channels.fetch(cfg.channel);
+ if(!ch?.isTextBased()||ch.guildId!==i.guildId)return i.editReply('Personnel channel unavailable in this server.');
+ if(history){
+ const hits=[];let before;let scanned=0;let exhausted=false;
+ while(scanned<2000&&hits.length<20){
+ const batch=await ch.messages.fetch({limit:100,...(before?{before}:{}),cache:false});
+ if(!batch.size){exhausted=true;break;}
+ scanned+=batch.size;
+ for(const msg of batch.values()){
+ if(msg.author.id!==client.user.id)continue;
+ const fields=msg.components.flatMap(c=>c.components??[]).filter(c=>c.type===10).map(c=>c.content);
+ if(fields.includes('**Member:** <@'+i.user.id+'>')&&fields.includes('# Staff Promotion'))hits.push({msg,fields});
+ if(hits.length>=20)break;
+ }
+ before=batch.last().id;
+ if(batch.size<100){exhausted=true;break;}
+ }
+ const lines=hits.map(({msg,fields})=>fields.find(t=>t.startsWith('**New rank:**'))+' • <t:'+Math.floor(msg.createdTimestamp/1000)+':d> • '+fields.find(t=>t.startsWith('**Signed:**')));
+ const summary=lines.length?lines.join('\n\n'):'No matching promotions found in the scanned records.';
+ return i.editReply({...payload([txt('# Your Promotion History'),txt(summary.slice(0,3600)),txt('-# '+(exhausted&&hits.length<20?'Available channel records searched.':'Showing up to 20 recent matches from up to 2,000 messages.') )]),flags:MessageFlags.IsComponentsV2});
+ }
+ const issuer=await i.guild.members.fetch(i.user.id);
+ if(!cfg.roles.some(r=>issuer.roles.cache.has(r)))return i.editReply('You do not have an authorized personnel role.');
+ const user=i.options.getUser('user',true);
+ if(user.bot||user.id===i.user.id)return i.editReply('Choose another human member.');
+ await i.guild.members.fetch(user.id);
+ const promotion=i.commandName==='promote';
+ const rank=promotion?i.options.getRole('rank',true):null;
+ if(rank&&(rank.id===i.guild.id||rank.managed))return i.editReply('Choose a valid staff rank.');
+ const reason=i.options.getString('reason')||'Not specified';
+ const fields=[txt(promotion?'# Staff Promotion':'# Staff Infraction'),txt('**Member:** <@'+user.id+'>'),sep(),txt(promotion?'**New rank:** <@&'+rank.id+'>':'**Infraction:** '+i.options.getString('type',true)),txt('**Reason:** '+reason)];
+ const evidence=i.options.getString('evidence');
+ if(evidence)fields.push(txt('**Evidence:** '+evidence));
+ fields.push(sep(),txt('**Signed:** <@'+i.user.id+'>'),txt('-# Miami City Roleplay • Personnel Management'));
+ const msg=await ch.send(payload([...banner(promotion?'PROMOTION_BANNER_URL':'INFRACTION_BANNER_URL'),...fields],{parse:[],users:[user.id]}));
+ return i.editReply((promotion?'Promotion':'Infraction')+' recorded: '+msg.url);
+}
+
 const commandDefinitions=[
+ ...personnelCommands,
  {name:'ticket',description:'Manage MCRP tickets',options:[
  {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]},
  {type:2,name:'panel',description:'Manage the support panel',options:[{type:1,name:'swap',description:'Replace the support panel design',options:[{type:3,name:'title',description:'New panel title',required:true,max_length:150},{type:3,name:'description',description:'New panel description',required:true,max_length:1800},{type:3,name:'banner',description:'Optional HTTPS banner image URL',max_length:500}]}]}
@@ -49,6 +103,7 @@ const commandDefinitions=[
  {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:4,name:'timer',description:'Auto-close after this many minutes without an owner response',min_value:1,max_value:10080}]}
 ];
 async function handleCommand(i){
+ if(['promote','infract','history','histroy'].includes(i.commandName))return handlePersonnel(i);
  if(!['ticket','closerequest'].includes(i.commandName))return;
  await i.deferReply({flags:MessageFlags.Ephemeral});
  const member=await i.guild.members.fetch(i.user.id);
