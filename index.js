@@ -95,7 +95,38 @@ async function handlePersonnel(i){
  return i.editReply((promotion?'Promotion':'Infraction')+' recorded: '+msg.url);
 }
 
+
+const sessionChannel='1579287731127722117';
+const sessionCommand={name:'session',description:'Manage ER:LC session announcements',options:[
+ {type:1,name:'start',description:'Announce a session starting',options:[{type:3,name:'code',description:'ER:LC private server session code',required:true,max_length:50}]},
+ {type:1,name:'stop',description:'Announce that the session has ended'},
+ {type:1,name:'low',description:'Announce low player count'},
+ {type:1,name:'full',description:'Announce that the server is full'}
+]};
+async function handleSession(i){
+ await i.deferReply({flags:MessageFlags.Ephemeral});
+ const member=await i.guild.members.fetch(i.user.id);
+ if(!Object.values(departments).some(d=>d.roles.some(r=>member.roles.cache.has(r))))return i.editReply('Only authorized MCRP staff may announce sessions.');
+ const ch=await client.channels.fetch(sessionChannel);
+ if(!ch?.isTextBased()||ch.guildId!==i.guildId)return i.editReply('Session channel unavailable.');
+ const action=i.options.getSubcommand();
+ const designs={
+ start:{title:'Session Starting',description:'Miami City Roleplay is starting an ER:LC session! Join our private server and get ready for immersive roleplay.',color:0x22a06b},
+ stop:{title:'Session Ended',description:'Our ER:LC session has concluded. Thank you for joining Miami City Roleplay. Stay tuned for the next session!',color:0xda373c},
+ low:{title:'Session Low',description:'Our session is currently low on players. Join Miami City Roleplay and help us bring the city to life!',color:0xe0a526},
+ full:{title:'Session Full',description:'Our ER:LC server is currently full. Thank you for your support! Please wait for a spot to become available.',color:0x3779bd}
+ };
+ const d=designs[action];
+ const fields=[...banner('SESSION_'+action.toUpperCase()+'_BANNER_URL'),txt('# '+d.title),txt(d.description),sep()];
+ if(action==='start')fields.push(txt('**Session code:** '+i.options.getString('code',true)));
+ fields.push(txt('**Hosted by:** <@'+i.user.id+'>'),txt('-# Miami City Roleplay • Session Management'));
+ const data=payload(fields);data.components[0].accent_color=d.color;
+ const msg=await ch.send(data);
+ return i.editReply('Session announcement posted: '+msg.url);
+}
+
 const commandDefinitions=[
+ sessionCommand,
  ...personnelCommands,
  {name:'ticket',description:'Manage MCRP tickets',options:[
  {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]},
@@ -104,6 +135,7 @@ const commandDefinitions=[
  {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:4,name:'timer',description:'Auto-close after this many minutes without an owner response',min_value:1,max_value:10080}]}
 ];
 async function handleCommand(i){
+ if(i.commandName==='session')return handleSession(i);
  if(['promote','infract','history','histroy'].includes(i.commandName))return handlePersonnel(i);
  if(!['ticket','closerequest'].includes(i.commandName))return;
  await i.deferReply({flags:MessageFlags.Ephemeral});
