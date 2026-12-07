@@ -120,7 +120,8 @@ async function handleSession(i){
  const fields=[...banner('SESSION_'+action.toUpperCase()+'_BANNER_URL'),txt('# '+d.title),txt(d.description),sep()];
  if(action==='start')fields.push(txt('**Session code:** '+i.options.getString('code',true)));
  fields.push(txt('**Hosted by:** <@'+i.user.id+'>'),txt('-# Miami City Roleplay • Session Management'));
- const data=payload(fields);data.components[0].accent_color=d.color;
+ if(action==='start')fields.unshift(txt('<@&1579220217437884456>'));
+ const data=payload(fields, {parse:[],roles:action==='start'?['1579220217437884456']:[]});data.components[0].accent_color=d.color;
  const msg=await ch.send(data);
  return i.editReply('Session announcement posted: '+msg.url);
 }
