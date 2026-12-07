@@ -49,8 +49,8 @@ const personnel={
 const personnelCommands=[
  {name:'promote',description:'Record and announce a staff promotion',options:[{type:6,name:'user',description:'Staff member being promoted',required:true},{type:8,name:'rank',description:'New rank',required:true},{type:3,name:'reason',description:'Reason for promotion',max_length:1000}]},
  {name:'infract',description:'Issue and record a staff infraction',options:[{type:6,name:'user',description:'Staff member receiving the infraction',required:true},{type:3,name:'type',description:'Infraction type',required:true,choices:[{name:'Verbal Warning',value:'Verbal Warning'},{name:'Written Warning',value:'Written Warning'},{name:'Strike',value:'Strike'},{name:'Suspension',value:'Suspension'},{name:'Demotion',value:'Demotion'},{name:'Termination',value:'Termination'}]},{type:3,name:'reason',description:'Reason for the infraction',required:true,max_length:1500},{type:3,name:'evidence',description:'Optional evidence or reference',max_length:500}]},
- {name:'history',description:'Privately view your promotion history'},
- {name:'histroy',description:'Privately view your promotion history'}
+ {name:'history',description:'Privately view promotion history',options:[{type:6,name:'user',description:'Member whose promotion history to view',required:false}]},
+ {name:'histroy',description:'Privately view promotion history',options:[{type:6,name:'user',description:'Member whose promotion history to view',required:false}]}
 ];
 async function handlePersonnel(i){
  await i.deferReply({flags:MessageFlags.Ephemeral});
@@ -59,6 +59,7 @@ async function handlePersonnel(i){
  const ch=await client.channels.fetch(cfg.channel);
  if(!ch?.isTextBased()||ch.guildId!==i.guildId)return i.editReply('Personnel channel unavailable in this server.');
  if(history){
+ const target=i.options.getUser('user')||i.user;
  const hits=[];let before;let scanned=0;let exhausted=false;
  while(scanned<2000&&hits.length<20){
  const batch=await ch.messages.fetch({limit:100,...(before?{before}:{}),cache:false});
@@ -67,7 +68,7 @@ async function handlePersonnel(i){
  for(const msg of batch.values()){
  if(msg.author.id!==client.user.id)continue;
  const fields=msg.components.flatMap(c=>c.components??[]).filter(c=>c.type===10).map(c=>c.content);
- if(fields.includes('**Member:** <@'+i.user.id+'>')&&fields.includes('# Staff Promotion'))hits.push({msg,fields});
+ if(fields.includes('**Member:** <@'+target.id+'>')&&fields.includes('# Staff Promotion'))hits.push({msg,fields});
  if(hits.length>=20)break;
  }
  before=batch.last().id;
@@ -75,7 +76,7 @@ async function handlePersonnel(i){
  }
  const lines=hits.map(({msg,fields})=>fields.find(t=>t.startsWith('**New rank:**'))+' • <t:'+Math.floor(msg.createdTimestamp/1000)+':d> • '+fields.find(t=>t.startsWith('**Signed:**')));
  const summary=lines.length?lines.join('\n\n'):'No matching promotions found in the scanned records.';
- return i.editReply({...payload([txt('# Your Promotion History'),txt(summary.slice(0,3600)),txt('-# '+(exhausted&&hits.length<20?'Available channel records searched.':'Showing up to 20 recent matches from up to 2,000 messages.') )]),flags:MessageFlags.IsComponentsV2});
+ return i.editReply({...payload([txt('# Promotion History'),txt('**Member:** <@'+target.id+'>'),txt(summary.slice(0,3600)),txt('-# '+(exhausted&&hits.length<20?'Available channel records searched.':'Showing up to 20 recent matches from up to 2,000 messages.') )]),flags:MessageFlags.IsComponentsV2});
  }
  const issuer=await i.guild.members.fetch(i.user.id);
  if(!cfg.roles.some(r=>issuer.roles.cache.has(r)))return i.editReply('You do not have an authorized personnel role.');
