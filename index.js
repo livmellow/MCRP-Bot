@@ -206,10 +206,50 @@ async function sweepRequests(){
 }
 client.on(Events.MessageCreate,msg=>{if(!msg.author.bot&&ticketInfo(msg.channel)?.[3])checkRequest(msg.channel,msg).catch(console.error);});
 
+
+const regulationsChannel='1579209356682076331';
+const rules=[
+ ['1.01','Respect & Conduct','All members must treat one another with respect. Harassment, discrimination, bullying and unnecessary toxicity are prohibited.'],
+ ['1.02','Appropriate Content','All messages, attachments, usernames and profile pictures must remain appropriate for the community.'],
+ ['1.03','Spam & Disruption','Spamming, excessive mentions, flooding channels and intentionally disrupting conversations are prohibited.'],
+ ['1.04','Advertising','Unauthorised advertisements, self-promotion and unsolicited promotional direct messages are prohibited.'],
+ ['1.05','Channel Usage','Members must utilise channels for their designated purposes and avoid irrelevant discussions.'],
+ ['1.06','Staff Authority','Members must comply with reasonable instructions issued by authorised staff members. Moderation disputes must be handled through the appropriate support channels.'],
+ ['1.07','Impersonation','Impersonating community members, staff personnel or affiliated representatives is strictly prohibited.'],
+ ['1.08','Doxxing','Distributing another user’s personal information without consent is strictly prohibited.'],
+ ['1.09','Punishment Evasion','Attempting to circumvent moderation actions, restrictions or issued punishments is prohibited.'],
+ ['1.10','Platform Regulations',"All members must comply with Discord's Terms of Service and Community Guidelines."]
+];
+const regulationsFooter=()=>txt('-# © Miami City Roleplay — All Rights Reserved.\n-# Issued by the Ownership Team.');
+const regulationsPanel=()=>payload([...banner('REGULATIONS_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('**\u006001\u0060 ┃ __Community Regulations__**'),sep(),txt('> Welcome to **Miami City Roleplay**. Our regulations are established to maintain a professional, respectful and enjoyable community for everyone. All members are expected to familiarise themselves with the following regulations.'),txt('-# ↳ Published & authorized by the Ownership Team.'),sep(),txt('**01 ┃ Discord Regulations**\nCommunity conduct and member responsibilities.'),txt('**02 ┃ Discord Regulation Enforcement**\nModeration, accountability and disciplinary actions.'),row(button('mcrp:regulations:rules','01 | Discord Regulations',1),button('mcrp:regulations:enforcement','02 | Enforcement',2)),sep(),regulationsFooter()]);
+const regulationsSection=section=>{
+ const fields=section==='rules'?[txt('# 01 ┃ Discord Regulations'),txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ᴄᴏɴᴅᴜᴄᴛ • ꜱᴇᴄᴛɪᴏɴ 01'),sep(),...rules.map(([n,title,body])=>txt('**\u0060'+n+'\u0060 — '+title+'**\n> '+body))]:[txt('# 02 ┃ Discord Regulation Enforcement'),txt('-# ᴍᴏᴅᴇʀᴀᴛɪᴏɴ • ᴀᴄᴄᴏᴜɴᴛᴀʙɪʟɪᴛʏ'),sep(),txt('Failure to comply with the regulations listed above may result in disciplinary action.'),txt('**__Punishments__**\n- \u006001\u0060 • Verbal Warning\n- \u006002\u0060 • Official Warning\n- \u006003\u0060 • Temporary Timeout\n- \u006004\u0060 • Community Kick\n- \u006005\u0060 • Temporary Ban\n- \u006006\u0060 • Permanent Ban'),txt('> **Please Note:** Punishments are issued according to the severity of each violation.'),txt('-# → Management reserves the right to amend these regulations when necessary.')];
+ return payload([...fields,sep(),row(button('mcrp:regulations:rules','01 | Discord Regulations',section==='rules'?1:2,section==='rules'),button('mcrp:regulations:enforcement','02 | Enforcement',section==='enforcement'?1:2,section==='enforcement')),regulationsFooter()]);
+};
+async function syncRegulations(){
+ const ch=await client.channels.fetch(regulationsChannel);
+ if(!ch?.isTextBased())throw Error('Regulations channel unavailable');
+ const isPanel=m=>m.author.id===client.user.id&&JSON.stringify(m.components).includes('mcrp:regulations:rules');
+ const pins=await ch.messages.fetchPins();
+ const pinned=pins.items.map(p=>p.message).find(isPanel);
+ if(pinned){await pinned.edit(regulationsPanel());return;}
+ const recent=await ch.messages.fetch({limit:100});
+ const found=recent.find(isPanel);
+ const msg=found?await found.edit(regulationsPanel()):await ch.send(regulationsPanel());
+ await msg.pin();
+}
+client.once(Events.ClientReady,()=>{syncRegulations().catch(e=>console.error('Regulations panel sync failed',e));});
+
 client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);try{const p=await syncPanel();await p.guild.commands.set(commandDefinitions);console.log('Support panel and commands synchronized');await sweepRequests();setInterval(()=>sweepRequests().catch(console.error),30000).unref();}catch(e){console.error('Panel sync failed',e);}});
 client.on(Events.GuildMemberAdd,m=>memberMessage(m,true).catch(console.error));
 client.on(Events.GuildMemberRemove,m=>memberMessage(m,false).catch(console.error));
 client.on(Events.InteractionCreate,async i=>{
+ if(i.inGuild()&&i.isButton()&&['mcrp:regulations:rules','mcrp:regulations:enforcement'].includes(i.customId)){
+ if(i.channelId!==regulationsChannel)return;
+ const data=regulationsSection(i.customId.split(':').pop());
+ try{if(i.message.flags.has(MessageFlags.Ephemeral))await i.update(data);else await i.reply({...data,flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('Regulations interaction failed',e);}
+ return;
+ }
  if(i.inGuild()&&i.isChatInputCommand()){try{await handleCommand(i);}catch(e){console.error(e);if(i.deferred||i.replied)await i.editReply('Command failed. Check bot permissions.').catch(console.error);else await i.reply({content:'Command failed.',flags:MessageFlags.Ephemeral}).catch(console.error);}return;}
  if(!i.inGuild()||(!i.isStringSelectMenu()&&!i.isButton())||!i.customId.startsWith('mcrp:'))return;
  try{
