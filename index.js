@@ -305,19 +305,14 @@ const informationPanel=()=>payload([
  txt('# 01 ┃ Frequently Asked Questions'),
  txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ • ꜱᴇᴄᴛɪᴏɴ 01'),
  sep(),
- ...faqEntries.flatMap(([number,question,answer])=>{
- const links={'1.01':['Sessions','1579287731127722117'],'1.02':['Staff Applications','1579288143293845565'],'1.04':['Support','1579288274651058208'],'1.05':['Appeal a Punishment','1579288274651058208'],'1.06':['Leave a Suggestion','1579984272566128720'],'1.07':['Regulations','1579209356682076331']};
- const fields=[txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)];
- if(number==='1.03')fields.push(row(button('mcrp:departments:soon','Departments • Coming Soon',2,true)));
- else if(links[number]){const [label,id]=links[number];const guild=client.channels.cache.get(informationChannel)?.guildId;if(guild)fields.push(row({type:2,style:5,label,url:'https://discord.com/channels/'+guild+'/'+id}));}
- return fields;
- }),
+ ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
+ row(button('mcrp:info:departments','Departments',2,true)),
  sep(),
  txt('# 02 ┃ Additional Assistance'),
  txt("Can't find the answer you're looking for? Our staff team is available to assist with any additional enquiries regarding the community through <#1579288274651058208>."),
  txt('-# ↳ Please remain patient when awaiting a response from our moderators.'),
  sep(),
- txt('## MIAMI ┃ CITY ROLEPLAY'),
+ txt('-# MIAMI ┃ CITY ROLEPLAY'),
  txt('-# © Miami City Roleplay — All Rights Reserved.')
 ]);
 async function syncInformation(){
