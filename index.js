@@ -296,7 +296,7 @@ const faqEntries=[
  ['1.03','How do I join a department?','Refer to <#1579314487746363494> to gain access to the department Discord servers.'],
  ['1.04','How do I report a member?','Contact the moderation team through <#1579288274651058208> with evidence.'],
  ['1.05','How do I appeal a punishment?','Contact our management team through <#1579288274651058208>.'],
- ['1.06','Can I suggest improvements?','Absolutely! We encourage members to provide constructive feedback and suggestions to help improve our community.'],
+ ['1.06','Can I suggest improvements?','Absolutely! We encourage constructive feedback to help improve our community. Leave your suggestions in <#1579984272566128720>.'],
  ['1.07','Where can I find the regulations?','All community members are required to read <#1579209356682076331> before joining their first session.']
 ];
 const informationPanel=()=>payload([
@@ -305,7 +305,13 @@ const informationPanel=()=>payload([
  txt('# 01 ┃ Frequently Asked Questions'),
  txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ • ꜱᴇᴄᴛɪᴏɴ 01'),
  sep(),
- ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
+ ...faqEntries.flatMap(([number,question,answer])=>{
+ const links={'1.01':['Sessions','1579287731127722117'],'1.02':['Staff Applications','1579288143293845565'],'1.04':['Support','1579288274651058208'],'1.05':['Appeal a Punishment','1579288274651058208'],'1.06':['Leave a Suggestion','1579984272566128720'],'1.07':['Regulations','1579209356682076331']};
+ const fields=[txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)];
+ if(number==='1.03')fields.push(row(button('mcrp:departments:soon','Departments • Coming Soon',2,true)));
+ else if(links[number]){const [label,id]=links[number];const guild=client.channels.cache.get(informationChannel)?.guildId;if(guild)fields.push(row({type:2,style:5,label,url:'https://discord.com/channels/'+guild+'/'+id}));}
+ return fields;
+ }),
  sep(),
  txt('# 02 ┃ Additional Assistance'),
  txt("Can't find the answer you're looking for? Our staff team is available to assist with any additional enquiries regarding the community through <#1579288274651058208>."),
