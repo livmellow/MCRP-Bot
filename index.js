@@ -97,7 +97,44 @@ async function handlePersonnel(i){
 
 
 const sessionChannel='1579287731127722117';
+
+const voteLocks=new Set();
+const votePayload=(goal,voters,host,closed=false,ping=false)=>{
+ const count=voters.length,done=count>=goal;
+ const bar='█'.repeat(Math.min(10,Math.floor(count/goal*10)))+'░'.repeat(Math.max(0,10-Math.floor(count/goal*10)));
+ const parts=[...banner('SESSION_VOTE_BANNER_URL'),txt('# Session Voting'),txt('Interested in joining an ER:LC session? Cast your vote below to show your availability.'),sep(),txt('**Votes:** '+count+' / '+goal+'\n'+bar+' • '+Math.min(100,Math.floor(count/goal*100))+'%'),txt('**Hosted by:** <@'+host+'>'),txt(done?'**Vote goal reached!** Staff can now announce the session.':closed?'**Voting closed.**':'-# One vote per member. Click again to withdraw.'),row(button('mcrp:sessionvote:'+goal+':'+host,done?'Goal reached':'Vote / Withdraw',done?3:1,done||closed)),txt('-# Miami City Roleplay • Session Management')];
+ if(ping)parts.unshift(txt('<@&1579220217437884456>'));
+ const data=payload(parts,{parse:[],roles:ping?['1579220217437884456']:[]});
+ // Keep a durable ballot record in a spoiler text display; Discord messages survive restarts.
+ parts.push(txt('-# ||Ballots: '+(voters.join(',')||'none')+'||'));
+ data.components[0].accent_color=done?0x22a06b:0x173b59;
+ return data;
+};
+async function handleVote(i){
+ await i.deferReply({flags:MessageFlags.Ephemeral});
+ if(i.channelId!==sessionChannel||i.message.author.id!==client.user.id)return i.editReply('Invalid vote.');
+ if(voteLocks.has(i.message.id))return i.editReply('Another vote is being processed. Try again.');
+ voteLocks.add(i.message.id);
+ try{
+ const msg=await i.channel.messages.fetch({message:i.message.id,force:true});
+ const [,,goalStr,host]=i.customId.split(':');
+ const goal=Number(goalStr);
+ const components=msg.components.flatMap(c=>c.components??[]);
+ const control=components.flatMap(c=>c.components??[]).find(c=>c.customId===i.customId);
+ if(!control||control.disabled)return i.editReply('Voting has ended.');
+ const record=components.find(c=>c.type===10&&c.content.startsWith('-# ||Ballots: '));
+ const match=record?.content.match(/^-\# \|\|Ballots: (none|\d+(?:,\d+)*)\|\|$/);
+ if(!match)return i.editReply('Voting record unavailable.');
+ const voters=match[1]==='none'?[]:match[1].split(',');
+ const had=voters.includes(i.user.id);
+ const next=had?voters.filter(v=>v!==i.user.id):[...voters,i.user.id];
+ await msg.edit(votePayload(goal,next,host));
+ await i.editReply(had?'Your vote was withdrawn.':'Your vote was counted.');
+ }finally{voteLocks.delete(i.message.id);}
+}
+
 const sessionCommand={name:'session',description:'Manage ER:LC session announcements',options:[
+ {type:1,name:'vote',description:'Open session voting',options:[{type:4,name:'votes',description:'Number of votes required',required:true,min_value:1,max_value:80}]},
  {type:1,name:'start',description:'Announce a session starting',options:[{type:3,name:'code',description:'ER:LC private server session code',required:true,max_length:50}]},
  {type:1,name:'stop',description:'Announce that the session has ended'},
  {type:1,name:'low',description:'Announce low player count'},
@@ -110,6 +147,7 @@ async function handleSession(i){
  const ch=await client.channels.fetch(sessionChannel);
  if(!ch?.isTextBased()||ch.guildId!==i.guildId)return i.editReply('Session channel unavailable.');
  const action=i.options.getSubcommand();
+ if(action==='vote'){const msg=await ch.send(votePayload(i.options.getInteger('votes',true),[],i.user.id,false,true));return i.editReply('Session vote posted: '+msg.url);}
  const designs={
  start:{title:'Session Starting',description:'Miami City Roleplay is starting an ER:LC session! Join our private server and get ready for immersive roleplay.',color:0x22a06b},
  stop:{title:'Session Ended',description:'Our ER:LC session has concluded. Thank you for joining Miami City Roleplay. Stay tuned for the next session!',color:0xda373c},
@@ -250,6 +288,7 @@ client.on(Events.InteractionCreate,async i=>{
  try{if(i.message.flags.has(MessageFlags.Ephemeral))await i.update(data);else await i.reply({...data,flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('Regulations interaction failed',e);}
  return;
  }
+ if(i.inGuild()&&i.isButton()&&i.customId.startsWith('mcrp:sessionvote:')){try{await handleVote(i);}catch(e){console.error('Vote failed',e);if(i.deferred||i.replied)await i.editReply('Vote failed. Try again.').catch(console.error);}return;}
  if(i.inGuild()&&i.isChatInputCommand()){try{await handleCommand(i);}catch(e){console.error(e);if(i.deferred||i.replied)await i.editReply('Command failed. Check bot permissions.').catch(console.error);else await i.reply({content:'Command failed.',flags:MessageFlags.Ephemeral}).catch(console.error);}return;}
  if(!i.inGuild()||(!i.isStringSelectMenu()&&!i.isButton())||!i.customId.startsWith('mcrp:'))return;
  try{
