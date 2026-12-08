@@ -33,8 +33,10 @@ async function syncPanel(){
 async function memberMessage(member,joined){
  const ch=await client.channels.fetch(joined?ids.welcome:ids.leave);
  if(!ch?.isTextBased()||ch.guildId!==member.guild.id)return;
- const body=joined?'Welcome to Miami City Roleplay (MCRP)!\n<@'+member.id+'>, get verified here: <#'+ids.verify+'>':'<@'+member.id+'> has left Miami City Roleplay. We wish you all the best.';
- await ch.send(payload([...banner(joined?'WELCOME_BANNER_URL':'LEAVE_BANNER_URL'),txt(joined?'# Welcome to Miami City Roleplay!':'# Goodbye from Miami City Roleplay'),txt(body),sep(),row(button('mcrp:count','Member Count: '+member.guild.memberCount,2,true))],{parse:[],users:joined?[member.id]:[]}));
+ const count=member.guild.memberCount;
+ const suffix=count%100>=11&&count%100<=13?'th':({1:'st',2:'nd',3:'rd'}[count%10]||'th');
+ const body=joined?'> Welcome <@'+member.id+'> to **MCRP**! We’re excited to have you here.\n>\n> Make sure to verify here: <#'+ids.verify+'>':'> <@'+member.id+'> has left **MCRP**.\n>\n> Thank you for being part of our community. We wish you all the best!';
+ await ch.send({content:body,components:[row(button('mcrp:count',joined?'You are our '+count+suffix+' member!':'Member Count: '+count,2,true))],allowedMentions:{parse:[],users:joined?[member.id]:[]}});
 }
 
 const ticketInfo=ch=>ch?.topic?.match(/^mcrp-ticket:(\d+):(management|general|ia|directive)(?:\|close:(\d+):(\d+))?$/);
