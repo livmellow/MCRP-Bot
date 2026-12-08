@@ -288,6 +288,46 @@ async function syncRegulations(){
  const msg=found?await found.edit(regulationsPanel()):await ch.send(regulationsPanel());
  await msg.pin();
 }
+
+const informationChannel='1579287576240586905';
+const faqEntries=[
+ ['1.01','How do I join a session?','<#1579287731127722117> will provide the necessary information to join our in-game roleplay sessions.'],
+ ['1.02','How do I become a staff member?','Go to <#1579288143293845565> and fill out the staff application.'],
+ ['1.03','How do I join a department?','Refer to <#1579314487746363494> to gain access to the department Discord servers.'],
+ ['1.04','How do I report a member?','Contact the moderation team through <#1579288274651058208> with evidence.'],
+ ['1.05','How do I appeal a punishment?','Contact our management team through <#1579288274651058208>.'],
+ ['1.06','Can I suggest improvements?','Absolutely! We encourage members to provide constructive feedback and suggestions to help improve our community.'],
+ ['1.07','Where can I find the regulations?','All community members are required to read <#1579209356682076331> before joining their first session.']
+];
+const informationPanel=()=>payload([
+ ...banner('INFORMATION_BANNER_URL'),
+ txt('# ━━ MIAMI CITY ROLEPLAY'),
+ txt('# 01 ┃ Frequently Asked Questions'),
+ txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ • ꜱᴇᴄᴛɪᴏɴ 01'),
+ sep(),
+ ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
+ sep(),
+ txt('# 02 ┃ Additional Assistance'),
+ txt("Can't find the answer you're looking for? Our staff team is available to assist with any additional enquiries regarding the community through <#1579288274651058208>."),
+ txt('-# ↳ Please remain patient when awaiting a response from our moderators.'),
+ sep(),
+ txt('## MIAMI ┃ CITY ROLEPLAY'),
+ txt('-# © Miami City Roleplay — All Rights Reserved.')
+]);
+async function syncInformation(){
+ const ch=await client.channels.fetch(informationChannel);
+ if(!ch?.isTextBased())throw Error('Information channel unavailable');
+ const isPanel=m=>m.author.id===client.user.id&&m.components.some(c=>c.components?.some(t=>t.type===10&&t.content==='# 01 ┃ Frequently Asked Questions'));
+ const pins=await ch.messages.fetchPins();
+ const existing=pins.items.map(p=>p.message).find(isPanel);
+ if(existing){await existing.edit(informationPanel());return;}
+ const recent=await ch.messages.fetch({limit:100});
+ const found=recent.find(isPanel);
+ const msg=found?await found.edit(informationPanel()):await ch.send(informationPanel());
+ await msg.pin();
+}
+client.once(Events.ClientReady,()=>{syncInformation().catch(e=>console.error('Information panel sync failed',e));});
+
 client.once(Events.ClientReady,()=>{syncRegulations().catch(e=>console.error('Regulations panel sync failed',e));});
 
 client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);try{const p=await syncPanel();await p.guild.commands.set(commandDefinitions);console.log('Support panel and commands synchronized');await sweepRequests();setInterval(()=>sweepRequests().catch(console.error),30000).unref();}catch(e){console.error('Panel sync failed',e);}});
