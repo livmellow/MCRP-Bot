@@ -302,23 +302,37 @@ const faqEntries=[
 const informationPanel=()=>payload([
  ...banner('INFORMATION_BANNER_URL'),
  txt('# ━━ MIAMI CITY ROLEPLAY'),
- txt('# 01 ┃ Frequently Asked Questions'),
- txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ • ꜱᴇᴄᴛɪᴏɴ 01'),
+ txt('**\u006001\u0060 ┃ __Community Information__**'),
+ txt('-# ᴡᴇʟᴄᴏᴍᴇ • ᴄᴏᴍᴍᴜɴɪᴛʏ • ʀᴏʟᴇᴘʟᴀʏ'),
  sep(),
- ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
- row(button('mcrp:info:departments','Departments',2,true),button('mcrp:info:booster','Booster Perks',2)),
+ txt('> Welcome to **Miami City Roleplay (MCRP)**! We are a community dedicated to providing an immersive, professional and enjoyable ER:LC roleplay experience. Whether you are new to roleplay or an experienced member, we are excited to have you here.'),
+ txt('Our community is built on respect, realism and teamwork. We encourage everyone to get involved, meet new people and make the most of their time with us.'),
  sep(),
- txt('# 02 ┃ Additional Assistance'),
- txt("Can't find the answer you're looking for? Our staff team is available to assist with any additional enquiries regarding the community through <#1579288274651058208>."),
+ txt('**\u006002\u0060 ┃ Explore Our Community**'),
+ txt('↳ Frequently Asked Questions, department information and exclusive server booster benefits are available below.'),
+ row(button('mcrp:info:faq','FAQ',2),button('mcrp:info:departments','Departments',2,true),button('mcrp:info:booster','Booster Perks',2)),
+ sep(),
+ txt('**\u006003\u0060 ┃ Additional Assistance**'),
+ txt("Need a helping hand? Our staff team is available to assist you through <#1579288274651058208>."),
  txt('-# ↳ Please remain patient when awaiting a response from our moderators.'),
  sep(),
- txt('-# MIAMI ┃ CITY ROLEPLAY'),
+ txt('-# © Miami City Roleplay — All Rights Reserved.')
+]);
+const faqPanel=()=>payload([
+ ...banner('FAQ_BANNER_URL'),
+ txt('# ━━ MIAMI CITY ROLEPLAY'),
+ txt('## Frequently Asked Questions'),
+ txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ'),
+ sep(),
+ ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
+ sep(),
+ txt('**Additional Assistance**\n↳ Contact our staff through <#1579288274651058208> if you have any other questions.'),
  txt('-# © Miami City Roleplay — All Rights Reserved.')
 ]);
 async function syncInformation(){
  const ch=await client.channels.fetch(informationChannel);
  if(!ch?.isTextBased())throw Error('Information channel unavailable');
- const isPanel=m=>m.author.id===client.user.id&&m.components.some(c=>c.components?.some(t=>t.type===10&&t.content==='# 01 ┃ Frequently Asked Questions'));
+ const isPanel=m=>m.author.id===client.user.id&&m.components.some(c=>c.components?.some(t=>(t.type===10&&t.content==='# 01 ┃ Frequently Asked Questions')||t.components?.some(b=>b.customId==='mcrp:info:faq')));
  const pins=await ch.messages.fetchPins();
  const existing=pins.items.map(p=>p.message).find(isPanel);
  if(existing){await existing.edit(informationPanel());return;}
@@ -335,6 +349,12 @@ client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);tr
 client.on(Events.GuildMemberAdd,m=>memberMessage(m,true).catch(console.error));
 client.on(Events.GuildMemberRemove,m=>memberMessage(m,false).catch(console.error));
 client.on(Events.InteractionCreate,async i=>{
+ if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:faq'){
+ if(i.channelId!==informationChannel)return;
+ try{await i.reply({...faqPanel(),flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('FAQ interaction failed',e);}
+ return;
+ }
+
  if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:booster'){
  if(i.channelId!==informationChannel)return;
  const data=payload([ ...banner('BOOSTER_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('## Server Booster Perks'),txt('Thank you for supporting Miami City Roleplay by boosting our Discord server!'),sep(),txt('**01 ┃ Economy Protection**\n↳ Boosters cannot be robbed in the bot economy.'),txt('**02 ┃ Restricted Weapons**\n↳ Boosters are permitted to use otherwise banned in-game weapons.'),txt('**03 ┃ Restricted Vehicles**\n↳ Boosters are permitted to use otherwise banned in-game vehicles.'),sep(),txt('-# All other community and roleplay regulations remain applicable.'),txt('-# © Miami City Roleplay — All Rights Reserved.')]);
