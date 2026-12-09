@@ -306,7 +306,7 @@ const informationPanel=()=>payload([
  txt('-# ᴄᴏᴍᴍᴜɴɪᴛʏ ɪɴꜰᴏʀᴍᴀᴛɪᴏɴ • ꜱᴇᴄᴛɪᴏɴ 01'),
  sep(),
  ...faqEntries.map(([number,question,answer])=>txt('**\u0060'+number+'\u0060 — '+question+'**\n↳ '+answer)),
- row(button('mcrp:info:departments','Departments',2,true)),
+ row(button('mcrp:info:departments','Departments',2,true),button('mcrp:info:booster','Booster Perks',2)),
  sep(),
  txt('# 02 ┃ Additional Assistance'),
  txt("Can't find the answer you're looking for? Our staff team is available to assist with any additional enquiries regarding the community through <#1579288274651058208>."),
@@ -335,6 +335,14 @@ client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);tr
 client.on(Events.GuildMemberAdd,m=>memberMessage(m,true).catch(console.error));
 client.on(Events.GuildMemberRemove,m=>memberMessage(m,false).catch(console.error));
 client.on(Events.InteractionCreate,async i=>{
+ if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:booster'){
+ if(i.channelId!==informationChannel)return;
+ const data=payload([ ...banner('BOOSTER_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('## Server Booster Perks'),txt('Thank you for supporting Miami City Roleplay by boosting our Discord server!'),sep(),txt('**01 ┃ Economy Protection**\n↳ Boosters cannot be robbed in the bot economy.'),txt('**02 ┃ Restricted Weapons**\n↳ Boosters are permitted to use otherwise banned in-game weapons.'),txt('**03 ┃ Restricted Vehicles**\n↳ Boosters are permitted to use otherwise banned in-game vehicles.'),sep(),txt('-# All other community and roleplay regulations remain applicable.'),txt('-# © Miami City Roleplay — All Rights Reserved.')]);
+ data.components[0].accent_color=0x173b59;
+ try{await i.reply({...data,flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('Booster perks interaction failed',e);}
+ return;
+ }
+
  if(i.inGuild()&&i.isButton()&&['mcrp:regulations:home','mcrp:regulations:rules','mcrp:regulations:enforcement'].includes(i.customId)){
  if(i.channelId!==regulationsChannel)return;
  const data=i.customId==='mcrp:regulations:home'?regulationsPanel():regulationsSection(i.customId.split(':').pop());
