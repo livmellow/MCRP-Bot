@@ -35,7 +35,7 @@ async function memberMessage(member,joined){
  if(!ch?.isTextBased()||ch.guildId!==member.guild.id)return;
  const count=member.guild.memberCount;
  const suffix=count%100>=11&&count%100<=13?'th':({1:'st',2:'nd',3:'rd'}[count%10]||'th');
- const body=joined?'> Welcome <@'+member.id+'> to **MCRP**! We’re excited to have you here.\n>\n> Make sure to verify here: <#'+ids.verify+'>':'> <@'+member.id+'> has left **MCRP**.\n>\n> Thank you for being part of our community. We wish you all the best!';
+ const body=joined?'>>> Welcome <@'+member.id+'> to **MCRP**! We’re excited to have you here.\n\nMake sure to verify here: <#'+ids.verify+'>':'>>> <@'+member.id+'> has left **MCRP**.\n\nThank you for being part of our community. We wish you all the best!';
  await ch.send({content:body,components:[row(button('mcrp:count',joined?'You are our '+count+suffix+' member!':'Member Count: '+count,2,true))],allowedMentions:{parse:[],users:joined?[member.id]:[]}});
 }
 
