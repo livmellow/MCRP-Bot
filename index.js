@@ -309,8 +309,8 @@ const informationPanel=()=>payload([
  txt('Our community is built on respect, realism and teamwork. We encourage everyone to get involved, meet new people and make the most of their time with us.'),
  sep(),
  txt('**\u006002\u0060 ┃ Explore Our Community**'),
- txt('↳ Frequently Asked Questions, department information and exclusive server booster benefits are available below.'),
- row(button('mcrp:info:faq','FAQ',2),button('mcrp:info:departments','Departments',2,true),button('mcrp:info:booster','Booster Perks',2)),
+ txt('↳ Frequently Asked Questions, department information and exclusive Booster and VIP benefits are available below.'),
+ row(button('mcrp:info:faq','FAQ',2),button('mcrp:info:departments','Departments',2,true),button('mcrp:info:booster','Booster Perks',2),button('mcrp:info:vip','VIP Perks',2)),
  sep(),
  txt('**\u006003\u0060 ┃ Additional Assistance**'),
  txt("Need a helping hand? Our staff team is available to assist you through <#1579288274651058208>."),
@@ -349,6 +349,13 @@ client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);tr
 client.on(Events.GuildMemberAdd,m=>memberMessage(m,true).catch(console.error));
 client.on(Events.GuildMemberRemove,m=>memberMessage(m,false).catch(console.error));
 client.on(Events.InteractionCreate,async i=>{
+ if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:vip'){
+ if(i.channelId!==informationChannel)return;
+ const data=payload([...banner('VIP_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('## VIP Perks'),txt('-# ᴠɪᴘ ʙᴇɴᴇꜰɪᴛꜱ • ᴇxᴄʟᴜꜱɪᴠᴇ ᴘᴇʀᴋꜱ'),txt('Enjoy exclusive benefits as a VIP member of Miami City Roleplay, including all three server booster perks and additional privileges.'),sep(),txt('**01 ┃ Economy Protection**\n↳ VIP members cannot be robbed in the bot economy.'),txt('**02 ┃ Restricted Weapons**\n↳ VIP members are permitted to use otherwise banned in-game weapons.'),txt('**03 ┃ Restricted Vehicles**\n↳ VIP members are permitted to use otherwise banned in-game vehicles.'),txt('**04 ┃ Personal Office**\n↳ VIP members receive their own private office channel.'),txt('**05 ┃ Staff Application Skip**\n↳ VIP members may bypass the standard staff application process.'),sep(),txt('**Interested in VIP?**\n↳ Find more information in <#1579312436291305574>.'),row({type:2,style:5,label:'View VIP Information',url:'https://discord.com/channels/1579207134351065140/1579312436291305574'}),sep(),txt('-# All other community and roleplay regulations remain applicable.'),txt('-# © Miami City Roleplay — All Rights Reserved.')]);
+ try{await i.reply({...data,flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('VIP perks interaction failed',e);}
+ return;
+ }
+
  if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:faq'){
  if(i.channelId!==informationChannel)return;
  try{await i.reply({...faqPanel(),flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('FAQ interaction failed',e);}
