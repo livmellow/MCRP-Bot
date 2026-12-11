@@ -232,8 +232,7 @@ const commandDefinitions=[
  sessionCommand,
  ...personnelCommands,
  {name:'ticket',description:'Manage MCRP tickets',options:[
- {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]},
- {type:2,name:'panel',description:'Manage the support panel',options:[{type:1,name:'swap',description:'Replace the support panel design',options:[{type:3,name:'title',description:'New panel title',required:true,max_length:150},{type:3,name:'description',description:'New panel description',required:true,max_length:1800},{type:3,name:'banner',description:'Optional HTTPS banner image URL',max_length:500}]}]}
+ {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]}
  ]},
  {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:4,name:'timer',description:'Auto-close after this many minutes without an owner response',min_value:1,max_value:10080}]}
 ];
@@ -244,15 +243,6 @@ async function handleCommand(i){
  if(!['ticket','closerequest'].includes(i.commandName))return;
  await i.deferReply({flags:MessageFlags.Ephemeral});
  const member=await i.guild.members.fetch(i.user.id);
- if(i.commandName==='ticket'&&i.options.getSubcommandGroup(false)==='panel'){
- if(!member.permissions.has(P.Administrator)&&!member.permissions.has(P.ManageGuild))return i.editReply('Only server administrators or managers may swap the panel.');
- const image=i.options.getString('banner');
- if(image){try{if(new URL(image).protocol!=='https:')throw Error();}catch{return i.editReply('Use a valid HTTPS banner URL.');}}
- const msg=await syncPanel();
- if(msg.guildId!==i.guildId)return i.editReply('This is not the MCRP server.');
- await msg.edit(panel(i.options.getString('title',true),i.options.getString('description',true),image));
- return i.editReply('Support panel updated: '+msg.url);
- }
  const m=ticketInfo(i.channel);
  if(!m)return i.editReply('Use this command inside an MCRP ticket.');
  if(!isStaff(member,m[2]))return i.editReply('Only assigned ticket staff may use this command.');
