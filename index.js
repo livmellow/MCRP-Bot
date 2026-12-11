@@ -15,23 +15,11 @@ const row=(...components)=>({type:1,components});
 const button=(custom_id,label,style=2,disabled=false)=>({type:2,custom_id,label,style,disabled});
 const banner=key=>{const url=process.env[key];return url&&/^https:\/\//i.test(url)?[{type:12,items:[{media:{url}}]}]:[]};
 const payload=(components,mentions={parse:[]})=>({flags:MessageFlags.IsComponentsV2,components:[{type:17,accent_color:0x173b59,components}],allowedMentions:mentions});
-const panel=(title='Miami City Roleplay | Support',description='Welcome to Miami City Roleplay support! Select the appropriate department to open a private ticket.',image)=>payload([...(image?[{type:12,items:[{media:{url:image}}]}]:banner('SUPPORT_BANNER_URL')),txt('# '+title),txt(description),sep(),...Object.values(departments).map(d=>txt('**'+d.label+' Support**\n'+d.description)),sep(),row({type:3,custom_id:'mcrp:support:v1',placeholder:'Select a support department',min_values:1,max_values:1,options:Object.entries(departments).map(([value,d])=>({label:d.label+' Support',value,description:d.description}))}),txt('-# Miami City Roleplay • Support Services')]);
+const panel=()=>payload([...banner('SUPPORT_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('**\u006001\u0060 ┃ __Community Support__**'),txt('-# ᴀꜱꜱɪꜱᴛᴀɴᴄᴇ • ᴘʀᴏꜰᴇꜱꜱɪᴏɴᴀʟɪꜱᴍ'),sep(),txt('> Welcome to **Miami City Roleplay Support**. Our team is here to assist you with questions, concerns and official enquiries. Select the appropriate department below to create a private ticket.'),sep(),txt('**\u006002\u0060 ┃ Support Departments**'),...['general','management','ia','directive'].map(key=>{const d=departments[key];return txt('**'+d.label+(key==='ia'?'':' Support')+'**\n↳ '+d.description+'.');}),sep(),txt('**\u006003\u0060 ┃ Before Opening a Ticket**'),txt('↳ Select the department that best matches your enquiry.\n↳ Provide relevant details and supporting evidence where applicable.\n↳ Remain patient and avoid unnecessary staff mentions.'),txt('-# Tickets are archived in restricted staff logs when closed.'),row({type:3,custom_id:'mcrp:support:v1',placeholder:'Select a support department',min_values:1,max_values:1,options:Object.entries(departments).map(([value,d])=>({label:d.label+(value==='ia'?'':' Support'),value,description:d.description}))}),sep(),txt('-# Miami City Roleplay • Support Services\n-# © Miami City Roleplay — All Rights Reserved.')]);
 async function refreshSupportDescriptions(msg){
- const components=msg.components.map(c=>c.toJSON());
- let changed=false;
- for(const container of components)for(const part of container.components??[]){
- if(part.type===10)for(const d of Object.values(departments)){
- const prefix='**'+d.label+' Support**\n';
- if(part.content.startsWith(prefix)&&part.content!==prefix+d.description){part.content=prefix+d.description;changed=true;}
- }
- if(part.type===1)for(const menu of part.components??[])if(menu.custom_id==='mcrp:support:v1')for(const option of menu.options??[]){
- const d=departments[option.value];if(d&&option.description!==d.description){option.description=d.description;changed=true;}
- }
- }
- if(changed)await msg.edit({components,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ await msg.edit(panel());
  return msg;
 }
-
 async function syncPanel(){
  const ch=await client.channels.fetch(ids.panel);
  if(!ch?.isTextBased())throw Error('Support channel unavailable');
