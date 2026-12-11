@@ -7,7 +7,7 @@ const departments={
  ia:{label:'Internal Affairs',category:'1579493857534546061',roles:['1579214952898764861'],description:'Official investigations and misconduct reports'},
  directive:{label:'Directive',category:'1579493817042735175',roles:['1579214659595010230','1579215402146463804'],description:'Official partnerships only'}
 };
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const pending=new Set();
 const txt=content=>({type:10,content});
 const sep=()=>({type:14,divider:true,spacing:1});
@@ -227,7 +227,39 @@ async function transferTicket(i){
  }finally{closeLocks.delete(i.channelId);}
 }
 
+
+const ticketLogsChannel='1580995423508627628';
+async function closeWithLog(ch,reason,actor){
+ const m=ticketInfo(ch);
+ if(!m)throw Error('Not an MCRP ticket');
+ const logs=await client.channels.fetch(ticketLogsChannel);
+ if(!logs?.isTextBased()||logs.guildId!==ch.guildId)throw Error('Log channel unavailable; ticket retained');
+ if(logs.permissionsFor(ch.guild.roles.everyone)?.has(P.ViewChannel))throw Error('Log channel must be private; ticket retained');
+ if(!client.options.intents.has(GatewayIntentBits.MessageContent))throw Error('Message Content intent required');
+ const entries=[];let before;
+ for(;;){
+ const batch=await ch.messages.fetch({limit:100,...(before?{before}:{}),cache:false});
+ if(!batch.size)break;
+ for(const msg of batch.values()){
+ const displays=msg.components.flatMap(c=>c.components??[]).filter(c=>c.type===10).map(c=>c.content);
+ entries.push({id:msg.id,time:new Date(msg.createdTimestamp).toISOString(),author:msg.author.tag+' ('+msg.author.id+')',text:msg.content,components:displays,attachments:[...msg.attachments.values()].map(a=>({name:a.name,url:a.url})),embeds:msg.embeds.map(e=>e.toJSON())});
+ }
+ before=batch.last().id;
+ if(batch.size<100)break;
+ }
+ entries.reverse();
+ const header='Miami City Roleplay | Ticket Transcript\nTicket: '+ch.name+' ('+ch.id+')\nOwner: '+m[1]+'\nDepartment: '+departments[m[2]].label+'\nClosed by: '+(actor||'Automatic timer')+'\nReason: '+reason+'\n\n';
+ const transcript=Buffer.from(header+entries.map(e=>JSON.stringify(e)).join('\n'),'utf8');
+ const fields=[txt('# Ticket Closed'),txt('**Ticket:** '+ch.name+'\n**Owner:** <@'+m[1]+'>\n**Department:** '+departments[m[2]].label),sep(),txt('**Closed by:** '+(actor?'<@'+actor+'>':'Automatic timer')+'\n**Reason:** '+reason+'\n**Messages:** '+entries.length+'\n**Opened:** <t:'+Math.floor(ch.createdTimestamp/1000)+':f>'),txt('-# Miami City Roleplay • Ticket Logs')];
+ // File component is required to render attachments in Components V2.
+ const filename='ticket-'+ch.id+'.txt';
+ fields.push({type:13,file:{url:'attachment://'+filename}});
+ await logs.send({...payload(fields),files:[{attachment:transcript,name:filename}]});
+ await ch.delete('Ticket closed; transcript archived');
+}
+
 const commandDefinitions=[
+ {name:'close',description:'Close and archive the current ticket',options:[{type:3,name:'reason',description:'Reason for closing',max_length:500}]},
  panelSwapCommand,
  sessionCommand,
  ...personnelCommands,
@@ -240,12 +272,24 @@ async function handleCommand(i){
  if(i.commandName==='panel')return transferTicket(i);
  if(i.commandName==='session')return handleSession(i);
  if(['promote','infract','history','histroy'].includes(i.commandName))return handlePersonnel(i);
- if(!['ticket','closerequest'].includes(i.commandName))return;
+ if(!['ticket','closerequest','close'].includes(i.commandName))return;
  await i.deferReply({flags:MessageFlags.Ephemeral});
  const member=await i.guild.members.fetch(i.user.id);
  const m=ticketInfo(i.channel);
  if(!m)return i.editReply('Use this command inside an MCRP ticket.');
  if(!isStaff(member,m[2]))return i.editReply('Only assigned ticket staff may use this command.');
+ if(i.commandName==='close'){
+ if(closeLocks.has(i.channelId))return i.editReply('Another ticket action is in progress.');
+ closeLocks.add(i.channelId);
+ try{
+ const ch=await i.guild.channels.fetch(i.channelId,{force:true});
+ const current=ticketInfo(ch);
+ if(!current||!isStaff(member,current[2]))return i.editReply('You cannot close this ticket.');
+ await i.editReply('Archiving transcript and closing ticket…');
+ await closeWithLog(ch,i.options.getString('reason')||'Closed by staff',i.user.id);
+ }catch(e){console.error(e);await i.editReply('Ticket could not be archived or closed. Check the log channel and bot permissions.');}finally{closeLocks.delete(i.channelId);}
+ return;
+ }
  if(i.commandName==='ticket'){
  const user=i.options.getUser('user',true);
  if(user.bot)return i.editReply('Please select a human member.');
@@ -268,12 +312,12 @@ async function handleCommand(i){
  return i.editReply('Closure request sent.');
  }finally{closeLocks.delete(i.channelId);}
 }
-async function resolveRequest(ch,m,keep,reason){
+async function resolveRequest(ch,m,keep,reason,actor){
  if(keep){
  await ch.setTopic(baseTopic(m));
  const msg=await ch.messages.fetch(m[4]).catch(()=>null);
  if(msg)await msg.edit(payload([txt('**Closure request cancelled**'),txt(reason)])).catch(console.error);
- }else await ch.delete(reason);
+ }else await closeWithLog(ch,reason,actor);
 }
 async function checkRequest(ch,ownerMessage){
  if(closeLocks.has(ch.id))return;
@@ -453,7 +497,7 @@ client.on(Events.InteractionCreate,async i=>{
  if(i.user.id!==m[1])return i.editReply('Only the ticket owner may respond to this request.');
  const keep=i.customId==='mcrp:request-keep';
  await i.editReply(keep?'Your ticket will remain open.':'Closing your ticket.');
- await resolveRequest(ch,m,keep,keep?'The ticket owner requested to keep it open.':'Ticket owner accepted closure');
+ await resolveRequest(ch,m,keep,keep?'The ticket owner requested to keep it open.':'Ticket owner accepted closure',i.user.id);
  }finally{closeLocks.delete(i.channelId);}
  }else if(i.isButton()&&['mcrp:close','mcrp:confirm','mcrp:cancel'].includes(i.customId)){
  const match=ticketInfo(i.channel);
@@ -464,7 +508,9 @@ client.on(Events.InteractionCreate,async i=>{
  if(i.customId==='mcrp:close')return i.reply({content:'Close this ticket permanently? Messages will be deleted.',components:[row(button('mcrp:confirm','Confirm Close',4),button('mcrp:cancel','Cancel'))],flags:MessageFlags.Ephemeral});
  if(i.customId==='mcrp:cancel')return i.update({content:'Closure cancelled.',components:[]});
  await i.update({content:'Closing ticket…',components:[]});
- await i.channel.delete('Ticket closed by '+i.user.id);
+ if(closeLocks.has(i.channelId))return i.followUp({content:'Another closure action is in progress.',flags:MessageFlags.Ephemeral});
+ closeLocks.add(i.channelId);
+ try{const ch=await i.guild.channels.fetch(i.channelId,{force:true});const current=ticketInfo(ch);if(!current||!(i.user.id===current[1]||isStaff(member,current[2])))throw Error('Ticket access changed');await closeWithLog(ch,'Closed using ticket button',i.user.id);}finally{closeLocks.delete(i.channelId);}
  }
  }catch(e){console.error('Interaction failed',e);const msg='Something went wrong. Please contact MCRP staff.';if(i.deferred||i.replied)await i.followUp({content:msg,flags:MessageFlags.Ephemeral}).catch(console.error);else await i.reply({content:msg,flags:MessageFlags.Ephemeral}).catch(console.error);}
 });
