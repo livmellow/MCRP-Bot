@@ -4,8 +4,8 @@ const ids={welcome:'1579242387790762155',leave:'1579242448788521090',verify:'157
 const departments={
  management:{label:'Management',category:'1579493746519711806',roles:['1579214948419248238'],description:'Management inquiries and escalated concerns'},
  general:{label:'General',category:'1579493888257826917',roles:['1579217093025468456','1579217096917647400','1579218681324372049'],description:'General questions and community assistance'},
- ia:{label:'Internal Affairs',category:'1579493857534546061',roles:['1579214952898764861'],description:'Staff complaints and misconduct reports'},
- directive:{label:'Directive',category:'1579493817042735175',roles:['1579214659595010230','1579215402146463804'],description:'Executive leadership and confidential matters'}
+ ia:{label:'Internal Affairs',category:'1579493857534546061',roles:['1579214952898764861'],description:'Official investigations and misconduct reports'},
+ directive:{label:'Directive',category:'1579493817042735175',roles:['1579214659595010230','1579215402146463804'],description:'Official partnerships only'}
 };
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages]});
 const pending=new Set();
@@ -16,6 +16,22 @@ const button=(custom_id,label,style=2,disabled=false)=>({type:2,custom_id,label,
 const banner=key=>{const url=process.env[key];return url&&/^https:\/\//i.test(url)?[{type:12,items:[{media:{url}}]}]:[]};
 const payload=(components,mentions={parse:[]})=>({flags:MessageFlags.IsComponentsV2,components:[{type:17,accent_color:0x173b59,components}],allowedMentions:mentions});
 const panel=(title='Miami City Roleplay | Support',description='Welcome to Miami City Roleplay support! Select the appropriate department to open a private ticket.',image)=>payload([...(image?[{type:12,items:[{media:{url:image}}]}]:banner('SUPPORT_BANNER_URL')),txt('# '+title),txt(description),sep(),...Object.values(departments).map(d=>txt('**'+d.label+' Support**\n'+d.description)),sep(),row({type:3,custom_id:'mcrp:support:v1',placeholder:'Select a support department',min_values:1,max_values:1,options:Object.entries(departments).map(([value,d])=>({label:d.label+' Support',value,description:d.description}))}),txt('-# Miami City Roleplay • Support Services')]);
+async function refreshSupportDescriptions(msg){
+ const components=msg.components.map(c=>c.toJSON());
+ let changed=false;
+ for(const container of components)for(const part of container.components??[]){
+ if(part.type===10)for(const d of Object.values(departments)){
+ const prefix='**'+d.label+' Support**\n';
+ if(part.content.startsWith(prefix)&&part.content!==prefix+d.description){part.content=prefix+d.description;changed=true;}
+ }
+ if(part.type===1)for(const menu of part.components??[])if(menu.custom_id==='mcrp:support:v1')for(const option of menu.options??[]){
+ const d=departments[option.value];if(d&&option.description!==d.description){option.description=d.description;changed=true;}
+ }
+ }
+ if(changed)await msg.edit({components,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ return msg;
+}
+
 async function syncPanel(){
  const ch=await client.channels.fetch(ids.panel);
  if(!ch?.isTextBased())throw Error('Support channel unavailable');
@@ -23,10 +39,10 @@ async function syncPanel(){
  const pinned=pinnedResult.items.map(p=>p.message);
  const isPanel=m=>m.author.id===client.user.id&&JSON.stringify(m.components).includes('mcrp:support:v1');
  const existing=pinned.find(isPanel);
- if(existing)return existing;
+ if(existing)return refreshSupportDescriptions(existing);
  const recent=await ch.messages.fetch({limit:100});
  const found=recent.find(isPanel);
- const msg=found||await ch.send(panel());
+ const msg=found?await refreshSupportDescriptions(found):await ch.send(panel());
  await msg.pin();
  return msg;
 }
@@ -397,7 +413,7 @@ client.on(Events.InteractionCreate,async i=>{
  if(d.roles.some(r=>!roles.has(r)))throw Error('Configured support role unavailable');
  const allow=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory,P.AttachFiles,P.EmbedLinks];
  const ch=await i.guild.channels.create({name:(i.user.username.toLowerCase().replace(/[^a-z0-9_-]/g,'-').slice(0,65)||'user')+'-ticket-'+i.id,type:ChannelType.GuildText,parent:d.category,topic:'mcrp-ticket:'+i.user.id+':'+key,permissionOverwrites:[{id:i.guild.id,deny:[P.ViewChannel]},{id:i.user.id,allow},{id:client.user.id,allow:[...allow,P.ManageChannels,P.ManageMessages]},...d.roles.map(id=>({id,allow}))]});
- try{await ch.send(payload([...banner('TICKET_BANNER_URL'),txt('# '+d.label+' Support'),txt('<@'+i.user.id+'> • '+d.roles.map(r=>'<@&'+r+'>').join(' ')),sep(),txt('Thank you for contacting Miami City Roleplay. Please describe your issue in detail. A member of our team will assist you.'),row(button('mcrp:close','Close Ticket',4))],{parse:[],users:[i.user.id],roles:d.roles}));}catch(e){await ch.delete('Ticket setup failed').catch(console.error);throw e;}
+ try{await ch.send(payload([...banner('TICKET_BANNER_URL'),txt('# '+d.label+' Support'),txt('<@'+i.user.id+'> • '+d.roles.map(r=>'<@&'+r+'>').join(' ')),sep(),txt('**Welcome to Miami City Roleplay Support**\n> Thank you for reaching out. Your ticket has been forwarded to the appropriate team.'),txt('**01 ┃ Ticket Information**\n↳ Department: '+d.label+'\n↳ Opened by: <@'+i.user.id+'>'),sep(),txt('**02 ┃ Before We Assist You**\n'+({directive:'↳ Directive Support is reserved exclusively for official partnership inquiries.\n↳ Provide your community name, representative details and partnership proposal.',ia:'↳ Internal Affairs handles official investigations.\n↳ Provide a detailed account, involved parties and any relevant evidence.',management:'↳ Explain your management inquiry or escalated concern, including any relevant context.',general:'↳ Describe your question or issue and include any relevant details.'}[key])),txt('-# ↳ Please remain patient and avoid unnecessary staff mentions.'),sep(),txt('-# Miami City Roleplay • Support Services'),row(button('mcrp:close','Close Ticket',4))],{parse:[],users:[i.user.id],roles:d.roles}));}catch(e){await ch.delete('Ticket setup failed').catch(console.error);throw e;}
  await i.editReply('Your private ticket is ready: <#'+ch.id+'>');
  }finally{pending.delete(lock);}
  }else if(i.isButton()&&['mcrp:request-accept','mcrp:request-keep'].includes(i.customId)){
