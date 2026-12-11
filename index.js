@@ -422,6 +422,32 @@ client.once(Events.ClientReady,()=>{syncRegulations().catch(e=>console.error('Re
 client.once(Events.ClientReady,async c=>{console.log('Online as '+c.user.tag);try{const p=await syncPanel();await p.guild.commands.set(commandDefinitions);console.log('Support panel and commands synchronized');await sweepRequests();setInterval(()=>sweepRequests().catch(console.error),30000).unref();}catch(e){console.error('Panel sync failed',e);}});
 client.on(Events.GuildMemberAdd,m=>memberMessage(m,true).catch(console.error));
 client.on(Events.GuildMemberRemove,m=>memberMessage(m,false).catch(console.error));
+
+const marketplaceChannel='1579312436291305574';
+const marketplaceItems=[
+ {name:'Small Donation',price:250,id:'2118296645',description:'Support the community with a small contribution.'},
+ {name:'Big Donation',price:1000,id:'2117516833',description:'Show extra support for the growth of Miami City Roleplay.'},
+ {name:'VIP',price:500,id:'2118122695',description:'Unlock VIP benefits, including economy protection, in-game weapon and vehicle exemptions, a personal office and staff application skip.'}
+];
+const marketplacePanel=()=>{
+ const emojiId=process.env.ROBLOX_EMOJI_ID;
+ const emoji=emojiId&&/^\d+$/.test(emojiId)?{id:emojiId,name:'roblox'}:{name:'🎮'};
+ return payload([...banner('MARKETPLACE_BANNER_URL'),txt('# ━━ MIAMI CITY ROLEPLAY'),txt('**\u006001\u0060 ┃ __Community Marketplace__**'),txt('-# ʀᴏʙʟᴏx • ᴅᴏɴᴀᴛɪᴏɴꜱ • ᴠɪᴘ'),sep(),txt('> Support Miami City Roleplay through our official Roblox passes. Your contributions help support the community.'),sep(),...marketplaceItems.flatMap(item=>[txt('**'+item.name+' ┃ '+item.price+' Robux**\n↳ '+item.description),row({type:2,style:5,label:'Purchase • '+item.price+' Robux',emoji,url:'https://www.roblox.com/game-pass/'+item.id}),sep()]),txt('**\u006002\u0060 ┃ Claim Your Purchase**\n↳ For VIP or purchase claims, open a Directive Support ticket in <#1579288274651058208> and provide proof of purchase. Redact sensitive payment information.'),txt('-# © Miami City Roleplay — All Rights Reserved.')]);
+};
+async function syncMarketplace(){
+ const ch=await client.channels.fetch(marketplaceChannel);
+ if(!ch?.isTextBased())throw Error('Marketplace channel unavailable');
+ const isPanel=m=>m.author.id===client.user.id&&m.components.some(c=>c.components?.some(t=>t.type===10&&t.content.includes('Community Marketplace')));
+ const pins=await ch.messages.fetchPins();
+ const existing=pins.items.map(p=>p.message).find(isPanel);
+ if(existing){await existing.edit(marketplacePanel());return;}
+ const recent=await ch.messages.fetch({limit:100});
+ const found=recent.find(isPanel);
+ const msg=found?await found.edit(marketplacePanel()):await ch.send(marketplacePanel());
+ await msg.pin();
+}
+client.once(Events.ClientReady,()=>{syncMarketplace().catch(e=>console.error('Marketplace sync failed',e));});
+
 client.on(Events.InteractionCreate,async i=>{
  if(i.inGuild()&&i.isButton()&&i.customId==='mcrp:info:vip'){
  if(i.channelId!==informationChannel)return;
