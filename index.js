@@ -193,7 +193,42 @@ function sessionPayload(action,host,code){
  return data;
 }
 
+
+const panelSwapCommand={name:'panel',description:'Transfer a support ticket',options:[{type:1,name:'swap',description:'Move this ticket to another support department',options:[{type:3,name:'department',description:'Destination department',required:true,choices:Object.entries(departments).map(([value,d])=>({name:d.label,value}))}]}]};
+async function transferTicket(i){
+ await i.deferReply({flags:MessageFlags.Ephemeral});
+ const member=await i.guild.members.fetch(i.user.id);
+ if(closeLocks.has(i.channelId))return i.editReply('Another ticket action is in progress.');
+ closeLocks.add(i.channelId);
+ try{
+ const ch=await i.guild.channels.fetch(i.channelId,{force:true});
+ const m=ticketInfo(ch);
+ if(!m)return i.editReply('Use this command inside a support ticket.');
+ if(!isStaff(member,m[2]))return i.editReply('Only assigned ticket staff or administrators may transfer tickets.');
+ const key=i.options.getString('department',true),d=departments[key];
+ if(!d)return i.editReply('Invalid department.');
+ if(key===m[2])return i.editReply('This ticket is already in that department.');
+ const category=await i.guild.channels.fetch(d.category);
+ if(category?.type!==ChannelType.GuildCategory)return i.editReply('Destination category unavailable.');
+ const roles=await i.guild.roles.fetch();
+ if(d.roles.some(id=>!roles.has(id)))return i.editReply('A destination staff role is unavailable.');
+ const allow=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory,P.AttachFiles,P.EmbedLinks];
+ // Reset role grants and retain explicitly added individual members.
+ const overwrites=ch.permissionOverwrites.cache.filter(o=>o.type===1&&o.id!==client.user.id&&o.id!==m[1]).map(o=>({id:o.id,type:1,allow:o.allow.bitfield,deny:o.deny.bitfield}));
+ overwrites.push({id:i.guild.id,type:0,deny:[P.ViewChannel]},{id:m[1],type:1,allow},{id:client.user.id,type:1,allow:[...allow,P.ManageChannels,P.ManageMessages,P.ManageRoles]},...d.roles.map(id=>({id,type:0,allow})));
+ // Move and replace overwrites together, without inheriting category permissions.
+ await ch.edit({parent:category.id,lockPermissions:false,permissionOverwrites:overwrites,topic:'mcrp-ticket:'+m[1]+':'+key,reason:'Ticket transferred by '+i.user.id});
+ if(m[4]){
+ const request=await ch.messages.fetch(m[4]).catch(()=>null);
+ if(request)await request.edit(payload([txt('**Closure request cancelled**'),txt('This ticket has been transferred to another department.')])).catch(console.error);
+ }
+ await ch.send(payload([txt('# Ticket Transferred'),txt('**Previous department:** '+departments[m[2]].label+'\n**New department:** '+d.label+'\n**Transferred by:** <@'+i.user.id+'>'),sep(),txt('**Assigned team:** '+d.roles.map(r=>'<@&'+r+'>').join(' ')),txt('↳ '+d.description+'. Please remain patient while the new team reviews your ticket.'),txt('-# Miami City Roleplay • Support Services')],{parse:[],roles:d.roles}));
+ return i.editReply('Ticket transferred to '+d.label+' Support.');
+ }finally{closeLocks.delete(i.channelId);}
+}
+
 const commandDefinitions=[
+ panelSwapCommand,
  sessionCommand,
  ...personnelCommands,
  {name:'ticket',description:'Manage MCRP tickets',options:[
@@ -203,6 +238,7 @@ const commandDefinitions=[
  {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:4,name:'timer',description:'Auto-close after this many minutes without an owner response',min_value:1,max_value:10080}]}
 ];
 async function handleCommand(i){
+ if(i.commandName==='panel')return transferTicket(i);
  if(i.commandName==='session')return handleSession(i);
  if(['promote','infract','history','histroy'].includes(i.commandName))return handlePersonnel(i);
  if(!['ticket','closerequest'].includes(i.commandName))return;
