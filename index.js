@@ -102,86 +102,6 @@ async function handlePersonnel(i){
 }
 
 
-const sessionChannel='1579287731127722117';
-
-const voteLocks=new Set();
-const votePayload=(goal,voters,host,closed=false,ping=false,code='')=>{
- const count=voters.length,done=count>=goal;
- const bar='█'.repeat(Math.min(10,Math.floor(count/goal*10)))+'░'.repeat(Math.max(0,10-Math.floor(count/goal*10)));
- const parts=[...banner('SESSION_VOTE_BANNER_URL'),txt('# Session Voting'),txt('Interested in joining an ER:LC session? Cast your vote below to show your availability.'),sep(),txt('**Votes:** '+count+' / '+goal+'\n'+bar+' • '+Math.min(100,Math.floor(count/goal*100))+'%'),txt('**Hosted by:** <@'+host+'>'),txt(done?'**Vote goal reached!** Session startup has been triggered.':closed?'**Voting closed.**':'-# One vote per member. Click again to withdraw.'),row(button('mcrp:sessionvote:'+goal+':'+host,done?'Goal reached':'Vote / Withdraw',done?3:1,done||closed)),txt('-# Miami City Roleplay • Session Management')];
- if(ping)parts.unshift(txt('<@&1579220217437884456>'));
- const data=payload(parts,{parse:[],roles:ping?['1579220217437884456']:[]});
- // Keep a durable ballot record in a spoiler text display; Discord messages survive restarts.
- parts.push(txt('-# ||Ballots: '+(voters.join(',')||'none')+'||'));
- if(code)parts.push(txt('-# ||Session code: '+encodeURIComponent(code)+'||'));
- data.components[0].accent_color=done?0x22a06b:0x173b59;
- return data;
-};
-async function handleVote(i){
- await i.deferReply({flags:MessageFlags.Ephemeral});
- if(i.channelId!==sessionChannel||i.message.author.id!==client.user.id)return i.editReply('Invalid vote.');
- if(voteLocks.has(i.message.id))return i.editReply('Another vote is being processed. Try again.');
- voteLocks.add(i.message.id);
- try{
- const msg=await i.channel.messages.fetch({message:i.message.id,force:true});
- const [,,goalStr,host]=i.customId.split(':');
- const goal=Number(goalStr);
- const components=msg.components.flatMap(c=>c.components??[]);
- const control=components.flatMap(c=>c.components??[]).find(c=>c.customId===i.customId);
- if(!control||control.disabled)return i.editReply('Voting has ended.');
- const record=components.find(c=>c.type===10&&c.content.startsWith('-# ||Ballots: '));
- const match=record?.content.match(/^-\# \|\|Ballots: (none|\d+(?:,\d+)*)\|\|$/);
- if(!match)return i.editReply('Voting record unavailable.');
- const voters=match[1]==='none'?[]:match[1].split(',');
- const had=voters.includes(i.user.id);
- const next=had?voters.filter(v=>v!==i.user.id):[...voters,i.user.id];
- const codeRecord=components.find(c=>c.type===10&&c.content.startsWith('-# ||Session code: '));
- const code=codeRecord?decodeURIComponent(codeRecord.content.slice('-# ||Session code: '.length,-2)):process.env.ERLC_SESSION_CODE;
- if(next.length>=goal&&!code)return i.editReply('No session code configured for this vote. Ask staff to create a new vote.');
- if(next.length>=goal){
- const start=await i.channel.send({...sessionPayload('start',host,code),nonce:msg.id,enforceNonce:true});
- await msg.edit(votePayload(goal,next,host,false,false,code));
- }else await msg.edit(votePayload(goal,next,host,false,false,code));
- await i.editReply(had?'Your vote was withdrawn.':'Your vote was counted.');
- }finally{voteLocks.delete(i.message.id);}
-}
-
-const sessionCommand={name:'session',description:'Manage ER:LC session announcements',options:[
- {type:1,name:'vote',description:'Open session voting',options:[{type:4,name:'votes',description:'Number of votes required (default 8)',required:false,min_value:1,max_value:80},{type:3,name:'code',description:'Server code for automatic startup',required:false,max_length:50}]},
- {type:1,name:'start',description:'Announce a session starting',options:[{type:3,name:'code',description:'ER:LC private server session code',required:true,max_length:50}]},
- {type:1,name:'stop',description:'Announce that the session has ended'},
- {type:1,name:'low',description:'Announce low player count'},
- {type:1,name:'full',description:'Announce that the server is full'}
-]};
-async function handleSession(i){
- await i.deferReply({flags:MessageFlags.Ephemeral});
- const member=await i.guild.members.fetch(i.user.id);
- if(!Object.values(departments).some(d=>d.roles.some(r=>member.roles.cache.has(r))))return i.editReply('Only authorized MCRP staff may announce sessions.');
- const ch=await client.channels.fetch(sessionChannel);
- if(!ch?.isTextBased()||ch.guildId!==i.guildId)return i.editReply('Session channel unavailable.');
- const action=i.options.getSubcommand();
- if(action==='vote'){const code=i.options.getString('code')||process.env.ERLC_SESSION_CODE;if(!code||! /^[A-Za-z0-9_-]{1,50}$/.test(code))return i.editReply('Supply a valid server code or configure ERLC_SESSION_CODE.');const msg=await ch.send(votePayload(i.options.getInteger('votes')??8,[],i.user.id,false,true,code));return i.editReply('Session vote posted: '+msg.url);}
- const msg=await ch.send(sessionPayload(action,i.user.id,i.options.getString('code')));
- return i.editReply('Session announcement posted: '+msg.url);
-}
-function sessionPayload(action,host,code){
- const designs={
- start:{title:'Session Starting',description:'Miami City Roleplay is starting an ER:LC session! Join our private server and get ready for immersive roleplay.',color:0x22a06b},
- stop:{title:'Session Ended',description:'Our ER:LC session has concluded. Thank you for joining Miami City Roleplay. Stay tuned for the next session!',color:0xda373c},
- low:{title:'Session Low',description:'Our session is currently low on players. Join Miami City Roleplay and help us bring the city to life!',color:0xe0a526},
- full:{title:'Session Full',description:'Our ER:LC server is currently full. Thank you for your support! Please wait for a spot to become available.',color:0x3779bd}
- };
- const d=designs[action];
- const fields=[...banner('SESSION_'+action.toUpperCase()+'_BANNER_URL'),txt('# '+d.title),txt(d.description),sep()];
- if(action==='start')fields.push(txt('**Session code:** '+code));
- fields.push(txt('**Hosted by:** <@'+host+'>'),txt('-# Miami City Roleplay • Session Management'));
- const notify=action==='start'||action==='low';
- if(notify)fields.unshift(txt('<@&1579220217437884456>'));
- const data=payload(fields, {parse:[],roles:notify?['1579220217437884456']:[]});data.components[0].accent_color=d.color;
- return data;
-}
-
-
 const panelSwapCommand={name:'panel',description:'Transfer a support ticket',options:[{type:1,name:'swap',description:'Move this ticket to another support department',options:[{type:3,name:'department',description:'Destination department',required:true,choices:Object.entries(departments).map(([value,d])=>({name:d.label,value}))}]}]};
 async function transferTicket(i){
  await i.deferReply({flags:MessageFlags.Ephemeral});
@@ -247,25 +167,40 @@ async function closeWithLog(ch,reason,actor){
 }
 
 const commandDefinitions=[
- {name:'close',description:'Close and archive the current ticket',options:[{type:3,name:'reason',description:'Reason for closing',max_length:500}]},
+ {name:'close',description:'Close and archive the current ticket',options:[{type:3,name:'reason',description:'Reason for closing',required:true,min_length:1,max_length:500}]},
  panelSwapCommand,
- sessionCommand,
  ...personnelCommands,
  {name:'ticket',description:'Manage MCRP tickets',options:[
  {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]}
  ]},
- {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:4,name:'timer',description:'Auto-close after this many minutes without an owner response',min_value:1,max_value:10080}]}
+ {name:'rename',description:'Rename the current ticket',options:[{type:3,name:'name',description:'New ticket channel name',required:true,min_length:1,max_length:100}]},
+ {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:3,name:'reason',description:'Reason for requesting closure',required:true,min_length:1,max_length:500},{type:4,name:'time',description:'Optional auto-close timer in minutes',min_value:1,max_value:10080}]}
 ];
 async function handleCommand(i){
  if(i.commandName==='panel')return transferTicket(i);
- if(i.commandName==='session')return handleSession(i);
  if(['promote','infract','history','histroy'].includes(i.commandName))return handlePersonnel(i);
- if(!['ticket','closerequest','close'].includes(i.commandName))return;
+ if(!['ticket','closerequest','close','rename'].includes(i.commandName))return;
  await i.deferReply({flags:MessageFlags.Ephemeral});
  const member=await i.guild.members.fetch(i.user.id);
  const m=ticketInfo(i.channel);
  if(!m)return i.editReply('Use this command inside an MCRP ticket.');
  if(!isStaff(member,m[2]))return i.editReply('Only assigned ticket staff may use this command.');
+ if(i.commandName==='rename'){
+ if(closeLocks.has(i.channelId))return i.editReply('Another ticket action is in progress.');
+ closeLocks.add(i.channelId);
+ try{
+ const ch=await i.guild.channels.fetch(i.channelId,{force:true});
+ const current=ticketInfo(ch);
+ if(!current||!isStaff(member,current[2]))return i.editReply('You cannot rename this ticket.');
+ const name=i.options.getString('name',true).trim().toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9_-]/g,'').slice(0,100);
+ if(!name)return i.editReply('Provide a valid channel name.');
+ const previous=ch.name;
+ if(previous===name)return i.editReply('This ticket already has that name.');
+ await ch.setName(name,'Renamed by '+i.user.id);
+ await ch.send(payload([txt('**Ticket Renamed**'),txt('**Previous name:** '+previous+'\n**New name:** '+name+'\n**Renamed by:** <@'+i.user.id+'>'),txt('-# Miami City Roleplay • Support Services')]));
+ return i.editReply('Ticket renamed to '+name+'.');
+ }finally{closeLocks.delete(i.channelId);}
+ }
  if(i.commandName==='close'){
  if(closeLocks.has(i.channelId))return i.editReply('Another ticket action is in progress.');
  closeLocks.add(i.channelId);
@@ -274,7 +209,8 @@ async function handleCommand(i){
  const current=ticketInfo(ch);
  if(!current||!isStaff(member,current[2]))return i.editReply('You cannot close this ticket.');
  await i.editReply('Archiving transcript and closing ticket…');
- await closeWithLog(ch,i.options.getString('reason')||'Closed by staff',i.user.id);
+ const reason=i.options.getString('reason',true).trim();if(!reason)return i.editReply('Please provide a closure reason.');
+ await closeWithLog(ch,reason,i.user.id);
  }catch(e){console.error(e);await i.editReply('Ticket could not be archived or closed. Check the log channel and bot permissions.');}finally{closeLocks.delete(i.channelId);}
  return;
  }
@@ -286,7 +222,9 @@ async function handleCommand(i){
  await i.channel.send(payload([txt('**Member added**'),txt('<@'+user.id+'> has been added to this ticket by <@'+i.user.id+'>.')],{parse:[],users:[user.id]}));
  return i.editReply('Member added.');
  }
- const minutes=i.options.getInteger('timer');
+ const minutes=i.options.getInteger('time');
+ const reason=i.options.getString('reason',true).trim();
+ if(!reason)return i.editReply('Please provide a closure reason.');
  if(closeLocks.has(i.channelId))return i.editReply('Another closure action is in progress.');
  closeLocks.add(i.channelId);
  try{
@@ -295,7 +233,7 @@ async function handleCommand(i){
  if(!current)return i.editReply('Ticket not found.');
  if(current[3])return i.editReply('There is already an active close request.');
  const deadline=minutes?Date.now()+minutes*60000:0;
- const msg=await ch.send(payload([txt('# Ticket Closure Request'),txt('<@'+current[1]+'>, are you ready to close your ticket?'),txt(deadline?'This ticket will close automatically <t:'+Math.floor(deadline/1000)+':R> if you do not respond.':'Please confirm closure or select Keep Open.'),sep(),row(button('mcrp:request-accept','Confirm Close',4),button('mcrp:request-keep','Keep Open',2))],{parse:[],users:[current[1]]}));
+ const msg=await ch.send(payload([txt('# Ticket Closure Request'),txt('<@'+current[1]+'>, are you ready to close your ticket?'),sep(),txt('**Reason:** '+reason),txt('**Requested by:** <@'+i.user.id+'>'),txt(deadline?'This ticket will close automatically <t:'+Math.floor(deadline/1000)+':R> if you do not respond.':'Please confirm closure or select Keep Open.'),sep(),row(button('mcrp:request-accept','Confirm Close',4),button('mcrp:request-keep','Keep Open',2))],{parse:[],users:[current[1]]}));
  await ch.setTopic(baseTopic(current)+'|close:'+deadline+':'+msg.id);
  return i.editReply('Closure request sent.');
  }finally{closeLocks.delete(i.channelId);}
@@ -305,7 +243,14 @@ async function resolveRequest(ch,m,keep,reason,actor){
  await ch.setTopic(baseTopic(m));
  const msg=await ch.messages.fetch(m[4]).catch(()=>null);
  if(msg)await msg.edit(payload([txt('**Closure request cancelled**'),txt(reason)])).catch(console.error);
- }else await closeWithLog(ch,reason,actor);
+ }else {
+ const request=await ch.messages.fetch(m[4]);
+ if(request.author.id!==client.user.id)throw Error('Invalid closure request');
+ const fields=request.components.flatMap(c=>c.components??[]).filter(t=>t.type===10).map(t=>t.content);
+ const original=fields.find(t=>t.startsWith('**Reason:** '));
+ const requester=fields.find(t=>t.startsWith('**Requested by:** '));
+ await closeWithLog(ch,(original?original.slice('**Reason:** '.length)+' | ':'')+reason+(requester?' | '+requester:''),actor);
+ }
 }
 async function checkRequest(ch,ownerMessage){
  if(closeLocks.has(ch.id))return;
@@ -476,7 +421,7 @@ client.on(Events.InteractionCreate,async i=>{
  try{if(i.message.flags.has(MessageFlags.Ephemeral))await i.update(data);else await i.reply({...data,flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral});}catch(e){console.error('Regulations interaction failed',e);}
  return;
  }
- if(i.inGuild()&&i.isButton()&&i.customId.startsWith('mcrp:sessionvote:')){try{await handleVote(i);}catch(e){console.error('Vote failed',e);if(i.deferred||i.replied)await i.editReply('Vote failed. Try again.').catch(console.error);}return;}
+ if(i.inGuild()&&i.isButton()&&i.customId.startsWith('mcrp:sessionvote:'))return i.reply({content:'Session voting is no longer available.',flags:MessageFlags.Ephemeral});
  if(i.inGuild()&&i.isChatInputCommand()){try{await handleCommand(i);}catch(e){console.error(e);if(i.deferred||i.replied)await i.editReply('Command failed. Check bot permissions.').catch(console.error);else await i.reply({content:'Command failed.',flags:MessageFlags.Ephemeral}).catch(console.error);}return;}
  if(!i.inGuild()||(!i.isStringSelectMenu()&&!i.isButton())||!i.customId.startsWith('mcrp:'))return;
  try{
