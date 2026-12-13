@@ -174,7 +174,7 @@ const commandDefinitions=[
  {type:1,name:'add',description:'Add a member to this ticket',options:[{type:6,name:'user',description:'Member to add',required:true}]}
  ]},
  {name:'rename',description:'Rename the current ticket',options:[{type:3,name:'name',description:'New ticket channel name',required:true,min_length:1,max_length:100}]},
- {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:3,name:'reason',description:'Reason for requesting closure',required:true,min_length:1,max_length:500},{type:4,name:'time',description:'Optional auto-close timer in minutes',min_value:1,max_value:10080}]}
+ {name:'closerequest',description:'Request that the ticket owner confirm closure',options:[{type:3,name:'reason',description:'Reason for requesting closure',required:true,min_length:1,max_length:500},{type:3,name:'time',description:'Optional duration: 30m, 2h, 1d (maximum 7 days)',max_length:20}]}
 ];
 async function handleCommand(i){
  if(i.commandName==='panel')return transferTicket(i);
@@ -222,7 +222,14 @@ async function handleCommand(i){
  await i.channel.send(payload([txt('**Member added**'),txt('<@'+user.id+'> has been added to this ticket by <@'+i.user.id+'>.')],{parse:[],users:[user.id]}));
  return i.editReply('Member added.');
  }
- const minutes=i.options.getInteger('time');
+ const time=i.options.getString('time');
+ let minutes=0;
+ if(time!==null){
+ const match=time.trim().match(/^(\d+)\s*([mhd])$/i);
+ if(!match)return i.editReply('Invalid duration. Use m for minutes, h for hours or d for days (e.g. 30m, 2h, 1d).');
+ minutes=Number(match[1])*({m:1,h:60,d:1440}[match[2].toLowerCase()]);
+ if(!Number.isSafeInteger(minutes)||minutes<1||minutes>10080)return i.editReply('Duration must be between 1 minute and 7 days.');
+ }
  const reason=i.options.getString('reason',true).trim();
  if(!reason)return i.editReply('Please provide a closure reason.');
  if(closeLocks.has(i.channelId))return i.editReply('Another closure action is in progress.');
